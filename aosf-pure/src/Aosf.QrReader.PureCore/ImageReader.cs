@@ -13,6 +13,8 @@ namespace Aosf.QrReader.PureCore
         public ImageQr Location {get;private set;}
         public MatrixResult Result {get;private set;}
         public DecodedPayload Payload {get;private set;}
+        public bool Recovered {get{return Result.ErrorsCorrected>0||Result.AosfVersionRepair||Location.Sampling.IndexOf("recovery",StringComparison.OrdinalIgnoreCase)>=0;}}
+        public string Method {get{return Recovered?"Pemulihan / Recovery":"Langsung / Direct";}}
         internal ImageReadResult(ImageQr location,MatrixResult result){Location=location;Result=result;Payload=QrPayload.Decode(result.Bytes);}
     }
     public static class ImageReader

@@ -43,8 +43,12 @@ namespace Aosf.QrReader.PureCore
             if(modules==null)throw new ArgumentNullException("modules");int n=modules.GetLength(0);if(n!=modules.GetLength(1)||n<21||n>177||(n-17)%4!=0)throw new FormatException("Invalid QR Model 2 dimensions");int v=(n-17)/4;
             int f1,f2;ReadFormats(modules,out f1,out f2);int a=NearestFormat(f1),b=NearestFormat(f2);if(a<0&&b<0||a>=0&&b>=0&&a!=b)throw new FormatException("Invalid or conflicting format information");int f=a>=0?a:b,level=f/8,mask=f%8;
             bool fix=false;if(v>=7){int p=0,q=0;for(int i=0;i<18;i++){int y=i/3,x=n-11+i%3;if(modules[y,x])p|=1<<i;if(modules[x,y])q|=1<<i;}
-                int vp=NearestVersion(p),vq=NearestVersion(q);if(vp>=0&&vp!=v||vq>=0&&vq!=v)throw new FormatException("Version disagrees with dimensions");
-                if(vp!=v&&vq!=v){if(!allowAosfV19Repair||v!=19||(p!=0x13005&&q!=0x13005))throw new FormatException("Invalid version information");fix=true;}}
+                bool knownP=v==19&&p==0x13005,knownQ=v==19&&q==0x13005;
+                if(!allowAosfV19Repair&&(knownP||knownQ))throw new FormatException("Known AOSF metadata error; opt in to repair");
+                int vp=knownP?-1:NearestVersion(p),vq=knownQ?-1:NearestVersion(q);
+                if(vp>=0&&vp!=v||vq>=0&&vq!=v)throw new FormatException("Version disagrees with dimensions");
+                fix=allowAosfV19Repair&&(knownP||knownQ);
+                if(vp!=v&&vq!=v&&!fix)throw new FormatException("Invalid version information");}
             bool[,] reserved;var rebuilt=FunctionMatrix(v,level,mask,out reserved);var positions=Positions(reserved).ToArray();int[] spec=QrTables.Blocks[(v-1)*4+level];var blocks=new List<byte[]>();var sizes=new List<int>();int total=0;
             for(int i=0;i<spec.Length;i+=3)for(int j=0;j<spec[i];j++){blocks.Add(new byte[spec[i+1]]);sizes.Add(spec[i+2]);total+=spec[i+1];}
             if(positions.Length<total*8||positions.Length-total*8>7)throw new FormatException("Invalid QR geometry");var words=new byte[total];for(int i=0;i<total*8;i++){int y=positions[i].Item1,x=positions[i].Item2;if(modules[y,x]^Masked(mask,y,x))words[i/8]|=(byte)(128>>(i%8));}

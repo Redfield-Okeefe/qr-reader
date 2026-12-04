@@ -12,11 +12,13 @@ namespace Aosf.QrReader.Imaging
         public double Y { get; private set; }
         public double Size { get; private set; }
         public string Sampling { get; private set; }
-        internal ImageQr(bool[,] matrix,double x,double y,double size,string sampling)
-        { Matrix=matrix; X=x; Y=y; Size=size; Sampling=sampling; }
+        public double[] Corners { get { return (double[])corners.Clone(); } }
+        readonly double[] corners; // TL, TR, BR, BL; x,y in source image pixels
+        internal ImageQr(bool[,] matrix,double x,double y,double size,string sampling,double[] geometry)
+        { Matrix=matrix; X=x; Y=y; Size=size; Sampling=sampling; corners=(double[])geometry.Clone(); }
     }
     // Coordinates: grayscale[y,x], matrix[row,column]. No external QR/image dependency.
-    public static class ImageDetector
+    public static partial class ImageDetector
     {
         sealed class P { internal double X,Y,M; internal int Hits; }
         sealed class Triple { internal P A,B,C; internal double Score; }
@@ -106,13 +108,13 @@ namespace Aosf.QrReader.Imaging
             }
             if(best<23)return false;double weight=Math.Pow(s/(n-7),2);dx/=weight;dy/=weight;return true;
         }
-        static bool[,] Threshold(byte[,] gray,bool local)
+        static bool[,] Threshold(byte[,] gray,bool local,CancellationToken ct)
         {
             int h=gray.GetLength(0),w=gray.GetLength(1);var b=new bool[h,w];int[] histogram=new int[256];foreach(byte v in gray)histogram[v]++;
             long sum=0;for(int i=0;i<256;i++)sum+=(long)i*histogram[i];long left=0;int count=0,threshold=127;double best=-1;
             for(int i=0;i<255;i++){count+=histogram[i];left+=(long)i*histogram[i];int other=h*w-count;if(count==0||other==0)continue;double d=left/(double)count-(sum-left)/(double)other;double score=(double)count*other*d*d;if(score>best){best=score;threshold=i;}}
-            if(!local){for(int y=0;y<h;y++)for(int x=0;x<w;x++)b[y,x]=gray[y,x]<=threshold;return b;}
-            var sat=new long[h+1,w+1];for(int y=0;y<h;y++){long row=0;for(int x=0;x<w;x++){row+=gray[y,x];sat[y+1,x+1]=sat[y,x+1]+row;}}
+            if(!local){for(int y=0;y<h;y++){ct.ThrowIfCancellationRequested();for(int x=0;x<w;x++)b[y,x]=gray[y,x]<=threshold;}return b;}
+            var sat=new long[h+1,w+1];for(int y=0;y<h;y++){ct.ThrowIfCancellationRequested();long row=0;for(int x=0;x<w;x++){row+=gray[y,x];sat[y+1,x+1]=sat[y,x+1]+row;}}
             int r=Math.Max(12,Math.Min(64,Math.Min(w,h)/32));for(int y=0;y<h;y++)for(int x=0;x<w;x++){int l=Math.Max(0,x-r),t=Math.Max(0,y-r),rr=Math.Min(w,x+r+1),bb=Math.Min(h,y+r+1);double mean=(sat[bb,rr]-sat[t,rr]-sat[bb,l]+sat[t,l])/(double)((rr-l)*(bb-t));b[y,x]=gray[y,x]<Math.Min(245,mean-12);}
             return b;
         }
@@ -123,16 +125,39 @@ namespace Aosf.QrReader.Imaging
             if(gray==null||validate==null)throw new ArgumentNullException();int h=gray.GetLength(0),w=gray.GetLength(1);if(h<21||w<21||(long)h*w>16000000)throw new ArgumentException("Unsupported image dimensions (max 16 MP)");
             var output=new List<ImageQr>();
             foreach(bool local in new[]{false,true}){
-                ct.ThrowIfCancellationRequested();var b=Threshold(gray,local);var points=Find(b,ct);
+                ct.ThrowIfCancellationRequested();var b=Threshold(gray,local,ct);var points=Find(b,ct);
                 foreach(var t in Triples(points)){
                     ct.ThrowIfCancellationRequested();double u=Dist(t.A,t.B),v=Dist(t.A,t.C),m=(t.A.M+t.B.M+t.C.M)/3,size=(u+v)/2,cx=(t.B.X+t.C.X)/2,cy=(t.B.Y+t.C.Y)/2;
                     if(output.Any(q=>Math.Abs(q.X-cx)<.25*size&&Math.Abs(q.Y-cy)<.25*size&&Math.Abs(q.Size-size)<.35*size))continue;
-                    int ver=(int)Math.Round((size/m-10)/4);foreach(int offset in new[]{0,-1,1,-2,2,-3,3}){
-                        int n=17+4*(ver+offset);if(n<21||n>177)continue;
-                        var a=Sample(b,t,n,0,0);if(a==null)continue;double dx,dy;bool ok=false;
-                        if(Timing(a)>=.65&&validate(a)){output.Add(new ImageQr(a,cx,cy,size,local?"Adaptive / Affine":"Global / Affine"));ok=true;}
-                        else if(Corner(b,t,n,out dx,out dy)){a=Sample(b,t,n,dx,dy);if(a!=null&&Timing(a)>=.65&&validate(a)){output.Add(new ImageQr(a,cx,cy,size,"Alignment recovery"));ok=true;}}
-                        if(ok)break;
+                    int ver=(int)Math.Round((size/m-10)/4);
+                    foreach(int n in Dimensions(b,t,17+4*ver)){
+                        ct.ThrowIfCancellationRequested();
+                        var affine=Affine(t,n);
+                        var a=SampleMapped(b,n,affine,ct);
+                        if(a!=null&&Timing(a)>=.65&&validate(a)){
+                            output.Add(new ImageQr(a,cx,cy,size,local?"Adaptive / Affine":"Global / Affine",Corners(affine,n)));break;
+                        }
+                        Warp projective;
+                        if(!TryProjective(b,t,n,out projective))continue;
+                        a=SampleMapped(b,n,projective,ct);
+                        if(a!=null&&Timing(a)>=.65&&validate(a)){
+                            output.Add(new ImageQr(a,cx,cy,size,"Projective recovery",Corners(projective,n)));break;
+                        }
+                        var grid=RefineGrid(b,t,n,projective,ct);
+                        if(grid!=null){
+                            a=SampleMapped(b,n,grid,ct);
+                            if(a!=null&&Timing(a)>=.65&&validate(a)){
+                                output.Add(new ImageQr(a,cx,cy,size,"Multi-alignment recovery",Corners(grid,n)));break;
+                            }
+                        }
+                        // Retain Phase 4 fallback for locally warped grids.
+                        double dx,dy;
+                        if(Corner(b,t,n,out dx,out dy)){
+                            var fallback=Bilocal(t,n,dx,dy);a=SampleMapped(b,n,fallback,ct);
+                            if(a!=null&&Timing(a)>=.65&&validate(a)){
+                                output.Add(new ImageQr(a,cx,cy,size,"Alignment recovery",Corners(fallback,n)));break;
+                            }
+                        }
                     }
                     if(output.Count>=100)return output.AsReadOnly();
                 }

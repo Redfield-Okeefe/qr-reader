@@ -1,11 +1,13 @@
 # Aosf pure QR development — Phase 4
 
-Independent from the SmartformQR compatibility launcher. No original colleague binaries, documents, payloads, ZXing, OpenCV or PDFium are committed here.
+Independent from SmartformQR. This directory contains the Phase 2/3 QR matrix decoder, BCH, GF(256) Reed-Solomon, segment parser, original C# payload-format implementation, QR-only PDF exporter, and Phase 4 image detector with an integrated ImageReader. .NET Framework 4.8 / C# 7.3. No third-party runtime packages. Standard numerical QR parameter tables from qrcode reference tables; reference fixtures are synthetic. No original colleague binaries, customer documents or real payloads are committed.
 
-The Phase 4 imaging library is a standalone .NET Framework 4.8 / C# 7.3 component: global Otsu and adaptive threshold, finder-pattern ratio and cross-check, affine grid sampling, candidate dimensions, bottom-right alignment template recovery, multi-symbol spatial deduplication. A matrix validation callback is mandatory. The integrated downloadable Phase 4 source package connects this to Phase 2/3 MatrixDecoder and Reed-Solomon; the full Phase 2/3 core and adapter are not in this repository directory yet.
-
-Build/test on Windows with .NET Framework 4.8 Developer Pack:
+Build on Windows with .NET Framework 4.8 Developer Pack:
 ```powershell
 dotnet run --project aosf-pure/tests/Detector.Smoke/Detector.Smoke.csproj -c Release
+dotnet run --project aosf-pure/tests/Imaging.Smoke/Imaging.Smoke.csproj -c Release
 ```
-The smoke test uses an exact known synthetic QR matrix as its validator, not an external QR decoder. It verifies sampling only, not payload correctness. Full perspective, multi-alignment, original PDF read/repair/export and original AOSF regression remain pending. No third-party runtime packages.
+
+ImageReader accepts grayscale arrays or System.Drawing.Bitmap. ImageDetector performs global Otsu and adaptive threshold, finder cross-check, dimension estimates, affine sampling and limited bottom-right alignment correction. The actual decoder validates candidates with BCH and Reed-Solomon. Duplicate payloads at distinct locations are retained. Raw bytes remain available. QR-only static PDF export verifies reconstructed matrices before writing; it never overwrites existing output. It does not copy original PDF pages.
+
+CI tests synthetic v1 and v22, a corrected codeword, identical payloads at distinct positions, rotation, blank, cancellation, Base64 and PDF structure. The downloadable development package includes a larger fixture set; this repo has selected synthetic fixtures only. Exact AOSF v19 metadata repair is opt-in. Full perspective, timing-run correction, all-alignment grid, original PDF read/repair/export and 30-symbol AOSF regression remain pending. Severe damaged images are not guaranteed. No claim of production readiness or original API replacement.

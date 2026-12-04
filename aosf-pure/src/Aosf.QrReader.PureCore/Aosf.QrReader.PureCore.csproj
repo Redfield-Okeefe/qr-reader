@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net48</TargetFramework><LangVersion>7.3</LangVersion><AssemblyName>Aosf.QrReader.PureCore</AssemblyName></PropertyGroup>
+  <ItemGroup><Reference Include="System.Drawing" /><ProjectReference Include="../Aosf.QrReader.Imaging/Aosf.QrReader.Imaging.csproj" /></ItemGroup>
+</Project>

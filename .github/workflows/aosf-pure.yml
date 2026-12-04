@@ -1,0 +1,18 @@
+name: AOSF pure detector
+on:
+  push:
+    branches: [main]
+    paths: ['aosf-pure/**', '.github/workflows/aosf-pure.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  detector:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build and run geometry smoke tests
+        run: dotnet run --project aosf-pure/tests/Detector.Smoke/Detector.Smoke.csproj -c Release

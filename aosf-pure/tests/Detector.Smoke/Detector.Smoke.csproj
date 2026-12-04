@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net48</TargetFramework><LangVersion>7.3</LangVersion><OutputType>Exe</OutputType></PropertyGroup><ItemGroup><ProjectReference Include="../../src/Aosf.QrReader.Imaging/Aosf.QrReader.Imaging.csproj" /></ItemGroup></Project>

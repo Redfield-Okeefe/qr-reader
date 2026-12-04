@@ -51,7 +51,9 @@ internal static class ModernUi
         form.SuspendLayout();
         try
         {
-            form.Text = "SmartformQR 0.3.0 | Pembaca QR / QR Reader";
+            // Detach original controls before resizing or styling them in a new layout.
+            DetachOriginal(form, pick, read, copy, save, export, cancel, file, status, grid, raw, progress);
+            form.Text = "SmartformQR 0.3.1 | Pembaca QR / QR Reader";
             form.Font = new Font("Segoe UI", 10f);
             form.BackColor = Canvas;
             form.ForeColor = Ink;
@@ -74,8 +76,9 @@ internal static class ModernUi
             header.Controls.Add(Label("Pembaca QR / QR Reader  ·  PDF, JPEG, BMP, PNG", 10, false, Muted), 0, 1);
             root.Controls.Add(header, 0, 0);
 
-            StyleButton(pick, "Pilih File / Open File");
-            StyleButton(read, "Baca QR / Read QR", true);
+            StyleButton(pick, "Pilih File / Open File", true);
+            read.Visible = false;
+            read.TabStop = false;
             StyleButton(copy, "Salin / Copy");
             StyleButton(save, "Simpan TXT / Save TXT");
             StyleButton(export, "Ekspor PDF / Export PDF");
@@ -98,7 +101,7 @@ internal static class ModernUi
             if (file is Label pathLabel) { pathLabel.AutoEllipsis = true; pathLabel.TextAlign = ContentAlignment.MiddleLeft; }
             BindTranslation(file);
             fileCard.Controls.Add(file, 0, 1);
-            fileCard.Controls.Add(Actions(pick, read, cancel, tool), 0, 2);
+            fileCard.Controls.Add(Actions(pick, cancel, tool), 0, 2);
             root.Controls.Add(fileCard, 0, 1);
 
             var results = Card(2);
@@ -134,6 +137,7 @@ internal static class ModernUi
             status.AutoSize = true;
             status.Margin = new Padding(0, 3, 0, 5);
             status.ForeColor = Muted;
+            BindAutoScan(form, read, status);
             BindTranslation(status);
             footer.Controls.Add(status, 0, 1);
             progress.Dock = DockStyle.Top;
@@ -146,10 +150,48 @@ internal static class ModernUi
             // Keep it undisposed to avoid side effects in the original application.
             form.Controls.Clear();
             AttachScrollable(form, root, 690);
-            form.AcceptButton = read;
+            form.AcceptButton = null;
             form.Shown += (_, _) => FitWorkingArea(form);
         }
         finally { form.ResumeLayout(true); }
+    }
+
+    private static void DetachOriginal(Form form, params Control[] controls)
+    {
+        var parents = new HashSet<Control>();
+        foreach (var control in controls)
+            for (Control? p = control.Parent; p != null && p != form; p = p.Parent)
+                parents.Add(p);
+        foreach (var p in parents)
+        {
+            p.SuspendLayout();
+            if (p is TableLayoutPanel table) table.GrowStyle = TableLayoutPanelGrowStyle.AddRows;
+        }
+        foreach (var control in controls) control.Parent?.Controls.Remove(control);
+        form.Controls.Clear();
+        foreach (var p in parents) p.ResumeLayout(false);
+    }
+
+    private static void BindAutoScan(Form form, Button read, Control status)
+    {
+        // Original PickFile sets this exact status only after successful selection.
+        // Defer until PickFile returns and has finished enabling its original read button.
+        bool queued = false;
+        var click = typeof(Button).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new MissingMethodException("Button.OnClick");
+        status.TextChanged += (_, _) =>
+        {
+            if (queued || status.Text != "File siap. Klik Baca QR." || !form.IsHandleCreated) return;
+            queued = true;
+            form.BeginInvoke((Action)(() =>
+            {
+                queued = false;
+                if (form.IsDisposed || !read.Enabled) return;
+                // PerformClick ignores hidden/detached controls. Invoke OnClick to retain
+                // the original async scan handler, cancellation and export state.
+                click.Invoke(read, new object[] { EventArgs.Empty });
+            }));
+        };
     }
 
     internal static void AttachScrollable(Form form, TableLayoutPanel root, int minimumContentHeight)
@@ -194,7 +236,7 @@ internal static class ModernUi
     internal static TableLayoutPanel Table(int columns, int rows)
     {
         var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = columns, RowCount = rows,
-            Margin = new Padding(0), GrowStyle = TableLayoutPanelGrowStyle.FixedSize };
+            Margin = new Padding(0), GrowStyle = TableLayoutPanelGrowStyle.AddRows };
         for (int i = 0; i < columns; i++) t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / columns));
         return t;
     }
@@ -303,6 +345,8 @@ internal static class ModernUi
     }
     private static string Translate(string original)
     {
+        if (original == "File siap. Klik Baca QR.") return "File siap, memulai pembacaan / File ready, starting scan";
+        if (original == "PDF sumber sudah berubah. Klik Baca QR lagi sebelum mengekspor.") return "PDF sumber berubah. Pilih file kembali / Source PDF changed. Select the file again.";
         for (int i = 0; i < StatusOriginal.Length; i++)
         {
             if (original == StatusOriginal[i]) return original + " / " + StatusEnglish[i];

@@ -1,6 +1,6 @@
 param(
     [string]$Original = (Join-Path $PSScriptRoot 'baseline\SmartformQR-0.2.0-windows-x64-slim.zip'),
-    [string]$Output = (Join-Path $PSScriptRoot 'dist\SmartformQR-0.3.0-windows-x64'),
+    [string]$Output = (Join-Path $PSScriptRoot 'dist\SmartformQR-0.3.1-windows-x64'),
     [switch]$PatchOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -10,6 +10,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Base64 tests failed.' }
     & dotnet publish (Join-Path $PSScriptRoot 'src\SmartformQR.Modern\SmartformQR.Modern.csproj') -c Release -r win-x64 --self-contained false -o $publish
     if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
+    $smoke = Start-Process -FilePath (Join-Path $publish 'SmartformQR.Modern.exe') -ArgumentList '--layout-smoke' -PassThru
+    if (!$smoke.WaitForExit(60000)) { $smoke.Kill(); throw 'Layout smoke test timed out.' }
+    if ($smoke.ExitCode -ne 0) {
+        $err = Join-Path $publish 'ui-smoke-error.txt'
+        if (Test-Path $err) { Get-Content $err | Write-Host }
+        throw 'Layout and auto scan smoke test failed.'
+    }
     $Output = [IO.Path]::GetFullPath($Output)
     if (Test-Path -LiteralPath $Output) { throw "Output already exists: $Output" }
     New-Item -ItemType Directory -Path $Output | Out-Null
@@ -30,8 +37,8 @@ try {
     Copy-Item (Join-Path $Output 'SmartformQR.runtimeconfig.json') (Join-Path $Output 'SmartformQR.Modern.runtimeconfig.json')
     $deps = Get-Content -LiteralPath (Join-Path $Output 'SmartformQR.deps.json') -Raw | ConvertFrom-Json -AsHashtable
     $target = $deps.targets[$deps.runtimeTarget.name]
-    $target['SmartformQR.Modern/0.3.0'] = @{dependencies=@{SmartformQR='0.2.0'};runtime=@{'SmartformQR.Modern.dll'=@{}}}
-    $deps.libraries['SmartformQR.Modern/0.3.0'] = @{type='project';serviceable=$false;sha512=''}
+    $target['SmartformQR.Modern/0.3.1'] = @{dependencies=@{SmartformQR='0.2.0'};runtime=@{'SmartformQR.Modern.dll'=@{}}}
+    $deps.libraries['SmartformQR.Modern/0.3.1'] = @{type='project';serviceable=$false;sha512=''}
     $deps | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath (Join-Path $Output 'SmartformQR.Modern.deps.json') -Encoding utf8NoBOM
     Rename-Item -LiteralPath (Join-Path $Output 'SmartformQR.exe') -NewName 'SmartformQR.Legacy.exe'
     $p = Start-Process -FilePath (Join-Path $Output 'SmartformQR.Modern.exe') -ArgumentList '--ui-smoke' -PassThru

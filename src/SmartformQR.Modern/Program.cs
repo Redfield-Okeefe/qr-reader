@@ -14,6 +14,11 @@ internal static class Program
         Application.SetCompatibleTextRenderingDefault(false);
         try
         {
+            if (args.Contains("--layout-smoke"))
+            {
+                LayoutSmoke.Run();
+                return 0;
+            }
             string legacy = AppContext.BaseDirectory;
             string original = Path.Combine(legacy, "SmartformQR.dll");
             if (!File.Exists(original)) throw new FileNotFoundException("Original SmartformQR.dll not found.", original);
@@ -54,7 +59,11 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            if (args.Contains("--ui-smoke")) return 1;
+            if (args.Contains("--ui-smoke") || args.Contains("--layout-smoke"))
+            {
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ui-smoke-error.txt"), ex.ToString());
+                return 1;
+            }
             // No QR payload or customer data is logged.
             MessageBox.Show("Pembaruan UI tidak dapat dimulai / UI update could not start.\n" +
                 ex.GetBaseException().GetType().Name + ": " + ex.GetBaseException().Message,

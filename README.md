@@ -1,4 +1,4 @@
-# SmartformQR 0.3.0 — Desktop GUI
+# SmartformQR 0.3.1 — Desktop GUI
 
 Windows x64 portable graphical QR reader. Based on the original 0.2.0 Windows GUI engine, with bilingual layout, corrected spacing and offline Base64 decoding. No console application is included or required for end users.
 
@@ -13,6 +13,10 @@ GitHub Actions → Build Windows GUI produces the compiled GUI overlay. A comple
 The original ZIP includes no QrTool.exe. Older console instructions do not apply. A developer can also run Build-Windows.ps1 with the slim baseline, but this is not an end-user installation requirement.
 
 ## Features
+
+- Auto scan after successful file selection; no Read QR button. Original scan/cancel handlers retained.
+- Fix fixed-size table overflow; detach inherited controls before restyling.
+- Synthetic Windows layout and auto-scan smoke test in CI.
 
 - Bilingual title, headers, actions and known status messages; Direct and Recovery are displayed without changing the underlying result.
 - Responsive cards, spacing, wrapped buttons and vertical scroll fallback for high-DPI or smaller screens.

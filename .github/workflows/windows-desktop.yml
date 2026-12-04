@@ -20,13 +20,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Build GUI overlay and run Base64 tests
+      - name: Build GUI overlay and run Base64, layout and auto-scan tests
         shell: pwsh
         run: ./Build-Windows.ps1 -PatchOnly -Output dist/desktop-overlay
       - name: Upload compiled GUI overlay
         uses: actions/upload-artifact@v4
         with:
-          name: SmartformQR-0.3.0-GUI-overlay
+          name: SmartformQR-0.3.1-GUI-overlay
           path: dist/desktop-overlay/
           if-no-files-found: error
       - name: Locate original baseline release asset
@@ -46,7 +46,7 @@ jobs:
         if: steps.baseline.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: SmartformQR-0.3.0-windows-x64
-          path: dist/SmartformQR-0.3.0-windows-x64.zip
+          name: SmartformQR-0.3.1-windows-x64
+          path: dist/SmartformQR-0.3.1-windows-x64.zip
           if-no-files-found: error
           compression-level: 0

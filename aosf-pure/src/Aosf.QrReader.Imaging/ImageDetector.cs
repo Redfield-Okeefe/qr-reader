@@ -135,15 +135,18 @@ namespace Aosf.QrReader.Imaging
                         var affine=Affine(t,n);
                         var a=SampleMapped(b,n,affine,ct);
                         if(a!=null&&Timing(a)>=.65&&validate(a)){
-                            output.Add(new ImageQr(a,cx,cy,size,local?"Adaptive / Affine":"Global / Affine",Corners(affine,n)));break;
+                            output.Add(new ImageQr(a,cx,cy,size,n!=17+4*ver?"Dimension recovery":local?"Adaptive / Affine":"Global / Affine",Corners(affine,n)));break;
                         }
                         Warp projective;
-                        if(!TryProjective(b,t,n,out projective))continue;
-                        a=SampleMapped(b,n,projective,ct);
-                        if(a!=null&&Timing(a)>=.65&&validate(a)){
-                            output.Add(new ImageQr(a,cx,cy,size,"Projective recovery",Corners(projective,n)));break;
+                        bool hasProjective=TryProjective(b,t,n,out projective);
+                        if(hasProjective){
+                            a=SampleMapped(b,n,projective,ct);
+                            if(a!=null&&Timing(a)>=.65&&validate(a)){
+                                output.Add(new ImageQr(a,cx,cy,size,"Projective recovery",Corners(projective,n)));break;
+                            }
                         }
-                        var grid=RefineGrid(b,t,n,projective,ct);
+                        // Missing corner must not suppress the other recovery strategies.
+                        var grid=RefineGrid(b,t,n,hasProjective?projective:affine,ct);
                         if(grid!=null){
                             a=SampleMapped(b,n,grid,ct);
                             if(a!=null&&Timing(a)>=.65&&validate(a)){

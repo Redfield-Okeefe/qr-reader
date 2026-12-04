@@ -15,3 +15,5 @@ CI tests synthetic v1 and v22, a corrected codeword, identical payloads at disti
 ## Phase 5 — recovery geometry
 
 Added timing-run dimension candidates, four-point projective fitting, multi-alignment residual interpolation (inverse-distance weighting, not the exact original bilinear implementation), and source pixel quadrilateral corners. Original v19 metadata 0x13005 is handled only with explicit opt-in and successful RS/payload decode. Method classification distinguishes Direct and Recovery. Synthetic projective and v19 tests are in CI. Limits: finder detection, extreme warps and dense pages remain bounded; corners approximate the symbol boundary, not a guarantee of safe document replacement. Original PDF integration and regression on actual documents remain future phases.
+
+Recovery fallback: when the bottom-right alignment cannot be localized, the multi-alignment fit starts from the affine estimate; the legacy bilocal strategy remains a fallback. A successful alternate dimension is marked Recovery.

@@ -37,6 +37,7 @@ class Program
         var repaired=MatrixDecoder.Decode(v19,true);Check(repaired.AosfVersionRepair&&repaired.Bytes.SequenceEqual(bytes),"AOSF v19 repair");
         Check(MatrixDecoder.Decode(repaired.RepairedMatrix).Bytes.SequenceEqual(bytes),"AOSF v19 reconstructed");
         var warped=ImageReader.Scan(Projective(v22));Check(warped.Count==1&&warped[0].Result.Bytes.SequenceEqual(bytes),"projective image v22");
+        Check(warped[0].Recovered,"projective image must report Recovery");
         Check(warped[0].Location.Corners.Length==8&&warped[0].Location.Corners.All(z=>!double.IsNaN(z)&&!double.IsInfinity(z)),"source corners");
         Console.WriteLine("PASS: AOSF v19 opt-in repair, projective image v22, source corners; sampler="+warped[0].Location.Sampling);
         Check(ImageReader.Scan(Canvas(100,100)).Count==0,"Blank image false positive");

@@ -1,39 +1,28 @@
-# SmartformQR / QR Reader
+# SmartformQR 0.3.0 — Desktop GUI
 
-**0.3.0 Integrated Preview** — modern bilingual UI and offline Base64 decoder, using the original SmartformQR 0.2.0 Windows x64 QR/PDF engine.
+Windows x64 portable graphical QR reader. Based on the original 0.2.0 Windows GUI engine, with bilingual layout, corrected spacing and offline Base64 decoding. No console application is included or required for end users.
 
-## Build on Windows x64
+## End users
 
-Install .NET 10 SDK x64. Obtain the original 0.2.0 ZIP or the slim baseline separately. Put the slim ZIP at `baseline/SmartformQR-0.2.0-windows-x64-slim.zip` (the baseline is not committed), or specify the original archive:
+Extract the **complete built Windows ZIP** and double-click `SmartformQR.Modern.exe`. The original self-contained .NET runtime is reused. `SmartformQR.Legacy.exe` is the unchanged original GUI for fallback. Keep all files together. Do not run source ZIPs as applications.
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Build-Windows.ps1 -Original "C:\path\SmartformQR-0.2.0-windows-x64.zip"
-```
+## Development and automatic Windows build
 
-For the slim archive at the default path, omit `-Original`. The script runs Base64 smoke tests, publishes the launcher and copies the original application to the legacy folder, omitting debug symbols and the unverified example image.
+GitHub Actions → Build Windows GUI produces the compiled GUI overlay. A complete package requires the original slim baseline named `SmartformQR-0.2.0-windows-x64-slim.zip` as an asset of release tag `v0.2.0`. Publish that asset, then run the workflow (or publish the release to trigger it). The runner builds the GUI, runs Base64 tests, assembles the original runtime and engine, checks Windows GUI subsystem, runs a window initialization smoke test and enforces ZIP size strictly below 100,000,000 bytes. The binary release asset is not yet present in this repository.
 
-Run `dist\SmartformQR-0.3.0-preview\SmartformQR.Modern.exe`. Requires .NET 10 Desktop Runtime x64. Original app remains runnable from the legacy folder.
+The original ZIP includes no QrTool.exe. Older console instructions do not apply. A developer can also run Build-Windows.ps1 with the slim baseline, but this is not an end-user installation requirement.
 
 ## Features
 
-- Modern three-section layout with consistent buttons and spacing.
-- Bilingual labels, methods and known status messages.
-- Offline Base64 and Base64URL decoder, manual or selected QR input, encoding selection, per-line and live modes, clipboard and binary export.
-- Original QR reading, recovery and SmartForm PDF export handlers reused by the reflection-based compatibility launcher.
-- Original QR payload unchanged.
+- Bilingual title, headers, actions and known status messages; Direct and Recovery are displayed without changing the underlying result.
+- Responsive cards, spacing, wrapped buttons and vertical scroll fallback for high-DPI or smaller screens.
+- Offline Base64/Base64URL from selected QR or manual input; charset, line mode, live decode, copy and save.
+- Original QR/PDF scan, cancellation and export handlers retained.
 
-## Package size
+## Package policy
 
-Original ZIP: 107,181,049 bytes (102.22 MiB); extracted 294,456,125 bytes. Slim ZIP: 81,909,845 bytes (78.12 MiB). Integrated source + slim baseline ZIP: 81,925,926 bytes (78.13 MiB).
+Original 107,181,049 bytes; slim baseline 81,909,845 bytes. Debug symbols and unverified example image omitted; libraries and notices retained. Final size must be measured by the build, not inferred from the baseline. Keep customer documents and QR payloads out of public GitHub.
 
-Original archive SHA-256: `a17ac83e6f4d61fd30fda9019649a1a3b05b7500a9e5bbd925b5b7822b553649`
+## Limitations
 
-Slim archive SHA-256: `c6cc3912fce5b8f593ce085b8a307e82a245c6052e98c029b843b812a6dfbec6`
-
-The slim archive removes only libSkiaSharp.pdb and contoh.jpg; every retained entry was checked byte-for-byte. Runtime, native libraries and notices remain. Store binary packages as release assets, not Git history. No baseline archive is uploaded by this commit.
-
-## Verification and limitations
-
-Source overlay only, not original Codex engine source. Windows compilation, QR/PDF regression tests, and DPI/UI testing remain pending. Test with synthetic QR fixtures; do not commit customer documents or QR payloads. Base64 is not encryption. See [DEPENDENCIES.md](DEPENDENCIES.md) for third-party notices.
-
-For production, migrate the overlay into the actual Codex source instead of using reflection. Preserve reading, cancellation, saving and export handlers.
+This is a compatibility overlay on the original compiled application, not a merge into the original Codex source (not supplied). The Windows build and runtime regression tests must pass before a stable release. Native dialogs inherited from the original may retain Indonesian wording. See DEPENDENCIES.md.

@@ -1,40 +1,45 @@
 param(
     [string]$Original = (Join-Path $PSScriptRoot 'baseline\SmartformQR-0.2.0-windows-x64-slim.zip'),
-    [string]$Output = (Join-Path $PSScriptRoot 'dist\SmartformQR-0.3.0-preview')
+    [string]$Output = (Join-Path $PSScriptRoot 'dist\SmartformQR-0.3.0-windows-x64'),
+    [switch]$PatchOnly
 )
 $ErrorActionPreference = 'Stop'
-if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { throw 'Install .NET 10 SDK x64 first: https://dotnet.microsoft.com/download/dotnet/10.0' }
-$sdk = & dotnet --list-sdks
-if (-not ($sdk -match '^10\.')) { throw 'A .NET 10 SDK is required.' }
-$Original = (Resolve-Path -LiteralPath $Original).Path
-$Output = [System.IO.Path]::GetFullPath($Output)
-if (Test-Path -LiteralPath $Output) { throw "Output already exists. Choose a new -Output path: $Output" }
-$temp = $null
+$publish = Join-Path ([IO.Path]::GetTempPath()) ('SmartformQR-build-' + [guid]::NewGuid().ToString('N'))
 try {
-    if (Test-Path -LiteralPath $Original -PathType Leaf) {
-        $temp = Join-Path ([System.IO.Path]::GetTempPath()) ('SmartformQR-' + [guid]::NewGuid().ToString('N'))
-        Expand-Archive -LiteralPath $Original -DestinationPath $temp
-        $Original = $temp
+    & dotnet run --project (Join-Path $PSScriptRoot 'tests\Base64Smoke\Base64Smoke.csproj') -c Release
+    if ($LASTEXITCODE -ne 0) { throw 'Base64 tests failed.' }
+    & dotnet publish (Join-Path $PSScriptRoot 'src\SmartformQR.Modern\SmartformQR.Modern.csproj') -c Release -r win-x64 --self-contained false -o $publish
+    if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
+    $Output = [IO.Path]::GetFullPath($Output)
+    if (Test-Path -LiteralPath $Output) { throw "Output already exists: $Output" }
+    New-Item -ItemType Directory -Path $Output | Out-Null
+    foreach ($n in @('SmartformQR.Modern.exe','SmartformQR.Modern.dll')) {
+        Copy-Item -LiteralPath (Join-Path $publish $n) -Destination $Output
     }
-    foreach ($name in @('SmartformQR.dll','SmartForm.QrReader.dll','SmartformQR.deps.json','SmartformQR.runtimeconfig.json')) {
-        if (-not (Test-Path -LiteralPath (Join-Path $Original $name) -PathType Leaf)) { throw "Missing original file: $name" }
+    $exe = [IO.File]::ReadAllBytes((Join-Path $Output 'SmartformQR.Modern.exe'))
+    $pe = [BitConverter]::ToInt32($exe,60)
+    if ([BitConverter]::ToUInt16($exe,$pe+24+68) -ne 2) { throw 'Expected a Windows GUI executable.' }
+    if ($PatchOnly) { return }
+    $Original = (Resolve-Path -LiteralPath $Original).Path
+    Expand-Archive -LiteralPath $Original -DestinationPath (Join-Path $publish 'baseline')
+    $baseline = Join-Path $publish 'baseline'
+    foreach ($n in @('SmartformQR.exe','SmartformQR.dll','SmartForm.QrReader.dll','SmartformQR.deps.json','SmartformQR.runtimeconfig.json','hostfxr.dll','hostpolicy.dll')) {
+        if (!(Test-Path -LiteralPath (Join-Path $baseline $n))) { throw "Missing baseline file: $n" }
     }
-    if ($Output.StartsWith($Original.TrimEnd('\') + '\', [System.StringComparison]::OrdinalIgnoreCase) -or $Output -eq $Original) {
-        throw 'Output must be outside the original application folder.'
-    }
-    $test = Join-Path $PSScriptRoot 'tests\Base64Smoke\Base64Smoke.csproj'
-    & dotnet run --project $test -c Release
-    if ($LASTEXITCODE -ne 0) { throw 'Base64 smoke tests failed.' }
-    $project = Join-Path $PSScriptRoot 'src\SmartformQR.Modern\SmartformQR.Modern.csproj'
-    & dotnet publish $project -c Release -r win-x64 --self-contained false -o $Output
-    if ($LASTEXITCODE -ne 0) { throw 'Desktop build failed.' }
-    $legacy = Join-Path $Output 'legacy'
-    New-Item -ItemType Directory -Path $legacy | Out-Null
-    # Omit only debug symbols and the unverified example image. Retain all runtime and notice files.
-    Get-ChildItem -LiteralPath $Original -Force | Where-Object { $_.Extension -ne '.pdb' -and $_.Name -ne 'contoh.jpg' } | Copy-Item -Destination $legacy -Recurse -Force
-    Write-Host "Build completed. Run: $(Join-Path $Output 'SmartformQR.Modern.exe')" -ForegroundColor Green
-    Write-Host 'Original app remains unchanged. New launcher requires .NET 10 Desktop Runtime x64.'
+    Get-ChildItem -LiteralPath $baseline -Force | Where-Object { $_.Extension -ne '.pdb' -and $_.Name -ne 'contoh.jpg' } | Copy-Item -Destination $Output -Recurse -Force
+    Copy-Item (Join-Path $Output 'SmartformQR.runtimeconfig.json') (Join-Path $Output 'SmartformQR.Modern.runtimeconfig.json')
+    $deps = Get-Content -LiteralPath (Join-Path $Output 'SmartformQR.deps.json') -Raw | ConvertFrom-Json -AsHashtable
+    $target = $deps.targets[$deps.runtimeTarget.name]
+    $target['SmartformQR.Modern/0.3.0'] = @{dependencies=@{SmartformQR='0.2.0'};runtime=@{'SmartformQR.Modern.dll'=@{}}}
+    $deps.libraries['SmartformQR.Modern/0.3.0'] = @{type='project';serviceable=$false;sha512=''}
+    $deps | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath (Join-Path $Output 'SmartformQR.Modern.deps.json') -Encoding utf8NoBOM
+    Rename-Item -LiteralPath (Join-Path $Output 'SmartformQR.exe') -NewName 'SmartformQR.Legacy.exe'
+    $p = Start-Process -FilePath (Join-Path $Output 'SmartformQR.Modern.exe') -ArgumentList '--ui-smoke' -PassThru
+    if (!$p.WaitForExit(60000)) { $p.Kill(); throw 'GUI smoke test timed out.' }
+    if ($p.ExitCode -ne 0) { throw "GUI smoke test failed: $($p.ExitCode)" }
+    $zip = "$Output.zip"
+    Compress-Archive -Path "$Output\*" -DestinationPath $zip -CompressionLevel Optimal
+    if ((Get-Item $zip).Length -ge 100000000) { throw 'Package must be below 100 MB (decimal).' }
+    Write-Host "GUI package: $zip ($((Get-Item $zip).Length) bytes)"
 }
-finally {
-    if ($temp -and (Test-Path -LiteralPath $temp)) { Remove-Item -LiteralPath $temp -Recurse -Force }
-}
+finally { if (Test-Path -LiteralPath $publish) { Remove-Item -LiteralPath $publish -Recurse -Force } }

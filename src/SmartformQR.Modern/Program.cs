@@ -7,14 +7,14 @@ namespace SmartformQR.Modern;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static int Main(string[] args)
     {
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         try
         {
-            string legacy = Path.Combine(AppContext.BaseDirectory, "legacy");
+            string legacy = AppContext.BaseDirectory;
             string original = Path.Combine(legacy, "SmartformQR.dll");
             if (!File.Exists(original)) throw new FileNotFoundException("Original SmartformQR.dll not found.", original);
             var resolver = new AssemblyDependencyResolver(original);
@@ -38,14 +38,28 @@ internal static class Program
             using var form = (Form)(Activator.CreateInstance(type, nonPublic: true)
                 ?? throw new InvalidOperationException("Cannot initialize original MainForm."));
             ModernUi.Apply(form);
+            if (args.Contains("--ui-smoke"))
+            {
+                form.Show();
+                Application.DoEvents();
+                using var dialog = new Base64Dialog("SGVsbG8=");
+                dialog.Show(form);
+                Application.DoEvents();
+                dialog.Close();
+                form.Close();
+                return 0;
+            }
             Application.Run(form);
+            return 0;
         }
         catch (Exception ex)
         {
+            if (args.Contains("--ui-smoke")) return 1;
             // No QR payload or customer data is logged.
             MessageBox.Show("Pembaruan UI tidak dapat dimulai / UI update could not start.\n" +
                 ex.GetBaseException().GetType().Name + ": " + ex.GetBaseException().Message,
                 "SmartformQR", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return 1;
         }
     }
 }

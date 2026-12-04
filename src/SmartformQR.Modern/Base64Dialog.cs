@@ -12,7 +12,7 @@ internal sealed class Base64Dialog : Form
     private readonly CheckBox lines = new() { Text = "Per baris / Per line", AutoSize = true };
     private readonly CheckBox live = new() { Text = "Otomatis / Live", AutoSize = true };
     private readonly Label status = ModernUi.Label("Masukkan Base64 / Enter Base64", 9, false, ModernUi.Muted);
-    private readonly Button decode = ModernUi.NewButton("Decode", true);
+    private readonly Button decode = ModernUi.NewButton("Dekode / Decode", true);
     private readonly Button copy = ModernUi.NewButton("Salin hasil / Copy result");
     private readonly Button save = ModernUi.NewButton("Simpan file / Save file");
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 300 };
@@ -69,7 +69,7 @@ internal sealed class Base64Dialog : Form
         bottom.SizeChanged += (_, _) => status.MaximumSize = new Size(Math.Max(100, bottom.ClientSize.Width - 5), 0);
         bottom.Controls.Add(status, 0, 1);
         root.Controls.Add(bottom, 0, 5);
-        Controls.Add(root);
+        ModernUi.AttachScrollable(this, root, 590);
         AcceptButton = decode;
         copy.Enabled = save.Enabled = false;
         decode.Click += (_, _) => RunDecode();
@@ -140,6 +140,8 @@ internal sealed class Base64Dialog : Form
                     { throw new FormatException($"Baris / Line {lineNo}: invalid Base64 or text encoding."); }
                 }
                 decodedText = string.Join(Environment.NewLine, results);
+                decodedBytes = Encoding.UTF8.GetBytes(decodedText);
+                save.Enabled = true;
                 ShowText(decodedText);
                 SetStatus($"Berhasil / Success · {results.Count} baris / lines");
                 return;

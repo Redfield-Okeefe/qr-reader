@@ -51,13 +51,13 @@ internal static class ModernUi
         form.SuspendLayout();
         try
         {
-            form.Text = "SmartformQR | Pembaca QR / QR Reader";
+            form.Text = "SmartformQR 0.3.0 | Pembaca QR / QR Reader";
             form.Font = new Font("Segoe UI", 10f);
             form.BackColor = Canvas;
             form.ForeColor = Ink;
             form.StartPosition = FormStartPosition.CenterScreen;
-            form.MinimumSize = new Size(720, 540);
-            form.ClientSize = new Size(1080, 760);
+            form.MinimumSize = new Size(720, 520);
+            form.ClientSize = new Size(1120, 740);
             form.AutoScaleMode = AutoScaleMode.Dpi;
             var root = Table(1, 5);
             root.Padding = new Padding(22, 18, 22, 18);
@@ -145,11 +145,30 @@ internal static class ModernUi
             // Old layout contains no remaining functional controls after reparenting.
             // Keep it undisposed to avoid side effects in the original application.
             form.Controls.Clear();
-            form.Controls.Add(root);
+            AttachScrollable(form, root, 690);
             form.AcceptButton = read;
             form.Shown += (_, _) => FitWorkingArea(form);
         }
         finally { form.ResumeLayout(true); }
+    }
+
+    internal static void AttachScrollable(Form form, TableLayoutPanel root, int minimumContentHeight)
+    {
+        var host = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Canvas };
+        root.Dock = DockStyle.None;
+        root.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+        host.Controls.Add(root);
+        form.Controls.Add(host);
+        void ResizeContent()
+        {
+            int min = (int)Math.Ceiling(minimumContentHeight * form.DeviceDpi / 96.0);
+            int h = Math.Max(host.ClientSize.Height, min);
+            int w = Math.Max(100, host.ClientSize.Width - (h > host.ClientSize.Height ? SystemInformation.VerticalScrollBarWidth : 0));
+            if (root.Size != new Size(w, h)) root.Size = new Size(w, h);
+        }
+        host.SizeChanged += (_, _) => ResizeContent();
+        form.DpiChanged += (_, _) => ResizeContent();
+        ResizeContent();
     }
 
     internal static void FitWorkingArea(Form form)
@@ -252,8 +271,8 @@ internal static class ModernUi
             switch (c.HeaderText)
             {
                 case "Halaman": c.HeaderText = "Halaman / Page"; c.MinimumWidth = 108; c.FillWeight = 19; page = c.Index; break;
-                case "Metode": c.HeaderText = "Metode / Method"; c.MinimumWidth = 155; c.FillWeight = 27; method = c.Index; break;
-                case "Teks QR": c.HeaderText = "Teks QR / QR Text"; c.MinimumWidth = 180; c.FillWeight = 54; break;
+                case "Metode": c.HeaderText = "Metode / Method"; c.MinimumWidth = 175; c.FillWeight = 30; method = c.Index; break;
+                case "Teks QR": c.HeaderText = "Teks QR / QR Text"; c.MinimumWidth = 180; c.FillWeight = 51; break;
             }
         }
         grid.CellFormatting += (_, e) =>
@@ -293,7 +312,8 @@ internal static class ModernUi
         }
         var count = Regex.Match(original, @"^(\d+) QR terbaca dari (\d+) halaman\.?$");
         if (count.Success) return original + $" / {count.Groups[1]} QR code(s) read from {count.Groups[2]} page(s).";
-        if (Regex.IsMatch(original, @"^\d+ QR terbaca dari gambar\.?$")) return original + " / QR code(s) read from image.";
+        var imageCount = Regex.Match(original, @"^(\d+) QR terbaca dari gambar\.?$");
+        if (imageCount.Success) return original + $" / {imageCount.Groups[1]} QR code(s) read from image.";
         if (original.StartsWith("Tidak ada kode QR yang terbaca pada ", StringComparison.Ordinal))
             return original + " / No QR code detected.";
         if (original.Contains(" QR terbaca dari ", StringComparison.Ordinal)) return original + " / QR scan completed.";

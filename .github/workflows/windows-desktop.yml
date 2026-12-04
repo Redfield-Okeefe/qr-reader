@@ -1,0 +1,52 @@
+name: Build Windows GUI
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'Build-Windows.ps1'
+      - '.github/workflows/windows-desktop.yml'
+  workflow_dispatch:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build GUI overlay and run Base64 tests
+        shell: pwsh
+        run: ./Build-Windows.ps1 -PatchOnly -Output dist/desktop-overlay
+      - name: Upload compiled GUI overlay
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartformQR-0.3.0-GUI-overlay
+          path: dist/desktop-overlay/
+          if-no-files-found: error
+      - name: Locate original baseline release asset
+        id: baseline
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.2.0 --pattern SmartformQR-0.2.0-windows-x64-slim.zip --dir baseline
+          if ($LASTEXITCODE -ne 0) { "available=false" >> $env:GITHUB_OUTPUT; exit 0 }
+          "available=true" >> $env:GITHUB_OUTPUT
+      - name: Assemble and smoke-test portable Windows package
+        if: steps.baseline.outputs.available == 'true'
+        shell: pwsh
+        run: ./Build-Windows.ps1
+      - name: Upload complete GUI ZIP below 100 MB
+        if: steps.baseline.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartformQR-0.3.0-windows-x64
+          path: dist/SmartformQR-0.3.0-windows-x64.zip
+          if-no-files-found: error
+          compression-level: 0

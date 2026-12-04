@@ -1,0 +1,10 @@
+bin/
+obj/
+dist/
+baseline/
+*.zip
+*.pdb
+*.user
+.vs/
+*.pdf
+contoh.jpg

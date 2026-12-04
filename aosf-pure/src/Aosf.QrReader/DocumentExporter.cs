@@ -56,7 +56,24 @@ namespace Aosf.QrReader
         static double Distance(ScannedQr a,PageScan ap,ScannedQr b,PageScan bp)
         {double x=a.Read.Location.X/ap.Width-b.Read.Location.X/bp.Width,y=a.Read.Location.Y/ap.Height-b.Read.Location.Y/bp.Height;return Math.Sqrt(x*x+y*y);}
         public static void ExportVerifiedQr(string path,FileScanResult result)
-        {QrPdfExporter.Export(path,result.Codes.Select(q=>new QrExportItem(q.PageNumber,q.Index,q.Read.Result)).ToList());}
+        {ExportVerifiedQr(path,result,CancellationToken.None);}
+        public static void ExportVerifiedQr(string path,FileScanResult result,CancellationToken ct)
+        {
+            if(result==null||result.Codes.Count==0)throw new InvalidOperationException("No verified QR.");
+            path=Path.GetFullPath(path);if(File.Exists(path))throw new IOException("Choose a new file.");
+            string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try{
+                ct.ThrowIfCancellationRequested();
+                QrPdfExporter.Export(temp,result.Codes.Select(q=>new QrExportItem(q.PageNumber,q.Index,q.Read.Result)).ToList());
+                var scanned=QrFileReader.ReadFile(temp,false,ct,null);
+                if(scanned.Pages.Count!=result.Codes.Count)throw new InvalidDataException("QR report page count mismatch.");
+                for(int i=0;i<scanned.Pages.Count;i++){
+                    var page=scanned.Pages[i];
+                    if(page.Codes.Count!=1||!page.Codes[0].Bytes.SequenceEqual(result.Codes[i].Bytes)||page.Codes[0].Read.Result.ErrorsCorrected!=0)throw new InvalidDataException("QR report verification failed.");
+                }
+                ct.ThrowIfCancellationRequested();File.Move(temp,path);
+            }finally{if(File.Exists(temp))File.Delete(temp);}
+        }
         public static void ExportRepairedPdf(string path,FileScanResult result,CancellationToken ct,Action<int,int> progress=null)
         {
             if(result==null||result.Codes.Count==0)throw new InvalidOperationException("No verified QR.");

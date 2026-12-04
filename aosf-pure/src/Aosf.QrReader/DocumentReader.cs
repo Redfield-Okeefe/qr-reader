@@ -19,13 +19,14 @@ namespace Aosf.QrReader
         public int PageNumber {get;}
         public int Index {get;}
         public ImageReadResult Read {get;}
-        public DecodedPayload Payload {get{return Read.Payload;}}
+        public DecodedPayload Payload {get;}
+        public QrCode Code {get;}
         public byte[] Bytes {get{return Read.Result.Bytes;}}
         public string FormType {get;}
         public string UniqueId {get;}
         internal ScannedQr(int page,int index,ImageReadResult read)
         {
-            PageNumber=page;Index=index;Read=read;
+            PageNumber=page;Index=index;Read=read;Code=new QrCode(read);Payload=QrPayload.Wrap(read.Payload);
             if(Payload.Format!=PayloadFormat.UnknownBinary){
                 var parts=Payload.Text.Split(new[]{'|'},3);
                 if(parts.Length>=2&&(parts[0]=="AOSF2"||parts[0]=="AccountOpeningCorporate")){FormType=parts[0];UniqueId=parts[1];}
@@ -35,14 +36,15 @@ namespace Aosf.QrReader
     public sealed class PageScan
     {
         public int PageNumber {get;}
+        public int Dpi {get;}
         public int Width {get;}
         public int Height {get;}
         public double WidthPoints {get;}
         public double HeightPoints {get;}
-        public IReadOnlyList<ScannedQr> Codes {get;}
+        public IList<ScannedQr> Codes {get;}
         internal PageScan(int page,RenderedPage rendered,IReadOnlyList<ImageReadResult> results)
         {
-            PageNumber=page;Width=rendered.Bitmap.Width;Height=rendered.Bitmap.Height;
+            PageNumber=page;Dpi=rendered.Dpi;Width=rendered.Bitmap.Width;Height=rendered.Bitmap.Height;
             WidthPoints=rendered.WidthPoints;HeightPoints=rendered.HeightPoints;
             Codes=results.Select((q,i)=>new ScannedQr(page,i+1,q)).ToList().AsReadOnly();
         }
@@ -50,10 +52,10 @@ namespace Aosf.QrReader
     public sealed class FileScanResult
     {
         public string FileName {get;}
-        public IReadOnlyList<PageScan> Pages {get;}
-        public IReadOnlyList<ScannedQr> Codes {get;}
-        public IReadOnlyList<string> Warnings {get;}
-        public IReadOnlyList<string> UniqueIds {get;}
+        public IList<PageScan> Pages {get;}
+        public IList<ScannedQr> Codes {get;}
+        public IList<string> Warnings {get;}
+        public IList<string> UniqueIds {get;}
         internal string PathName {get;}
         internal byte[] Hash {get;}
         internal bool AllowAosf {get;}
@@ -75,7 +77,8 @@ namespace Aosf.QrReader
     {
         internal Bitmap Bitmap;
         internal double WidthPoints,HeightPoints;
-        internal RenderedPage(Bitmap bitmap,double w,double h){Bitmap=bitmap;WidthPoints=w;HeightPoints=h;}
+        internal int Dpi;
+        internal RenderedPage(Bitmap bitmap,double w,double h,int dpi){Bitmap=bitmap;WidthPoints=w;HeightPoints=h;Dpi=dpi;}
         public void Dispose(){Bitmap.Dispose();}
     }
     internal sealed class PageSource:IDisposable
@@ -115,7 +118,7 @@ namespace Aosf.QrReader
                     using(Stream src=output.AsStream())using(var drawn=new Bitmap(src)){
                         var copy=new Bitmap(drawn.Width,drawn.Height,PixelFormat.Format24bppRgb);
                         using(var g=Graphics.FromImage(copy)){g.Clear(Color.White);g.DrawImageUnscaled(drawn,0,0);}
-                        return new RenderedPage(copy,page.Size.Width*.75,page.Size.Height*.75);
+                        return new RenderedPage(copy,page.Size.Width*.75,page.Size.Height*.75,(int)Math.Round(dpi*scale));
                     }
                 }
             }
@@ -125,12 +128,13 @@ namespace Aosf.QrReader
             var b=new Bitmap(iw,ih,PixelFormat.Format24bppRgb);
             using(var g=Graphics.FromImage(b)){g.Clear(Color.White);g.DrawImage(image,new Rectangle(0,0,iw,ih));}
             double dx=image.HorizontalResolution,dy=image.VerticalResolution;if(!(dx>=10&&dx<=2400))dx=96;if(!(dy>=10&&dy<=2400))dy=96;
-            return new RenderedPage(b,image.Width*72.0/dx,image.Height*72.0/dy);
+            return new RenderedPage(b,image.Width*72.0/dx,image.Height*72.0/dy,0);
         }
         public void Dispose(){if(image!=null)image.Dispose();if(random!=null)random.Dispose();stream.Dispose();}
     }
     public static class QrFileReader
     {
+        public const int FastDpi=200; // compatibility constant; current scanner renders all pages at DetailDpi
         public const int DetailDpi=300;
         internal static byte[] Load(string path){var info=new FileInfo(path);if(!info.Exists)throw new FileNotFoundException("Source missing.");if(info.Length>128000000)throw new InvalidDataException("Maximum input size is 128 MB.");return File.ReadAllBytes(path);}
         internal static byte[] Digest(byte[] data){using(var h=SHA256.Create())return h.ComputeHash(data);}

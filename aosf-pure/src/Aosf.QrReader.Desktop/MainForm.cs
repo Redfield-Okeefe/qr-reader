@@ -42,7 +42,7 @@ namespace Aosf.QrReader.Desktop
             grid.SelectionChanged+=(_,__)=>SelectQr();
             copy.Click+=(_,__)=>{var q=Selected();if(q!=null)ClipboardSafe(()=>Clipboard.SetText(q.Payload.Text??""));};
             save.Click+=(_,__)=>{var q=Selected();if(q!=null)SaveBytes(q.Bytes,"qr.bin");};
-            to64.Click+=(_,__)=>{var q=Selected();if(q!=null){baseInput.Text=Convert.ToBase64String(q.Bytes);tabs.SelectedTab=baseTab;DecodeBase();}};
+            to64.Click+=(_,__)=>{var q=Selected();if(q!=null){OpenQrInBase64(q);}};
             report.Click+=async (_,__)=>await Export(false);repair.Click+=async (_,__)=>await Export(true);
             FormClosing+=(_,e)=>{if(busy){e.Cancel=true;if(cts!=null)cts.Cancel();}};
             SetBusy(false);
@@ -66,7 +66,7 @@ namespace Aosf.QrReader.Desktop
             grid.Columns[0].FillWeight=90;grid.Columns[1].FillWeight=45;grid.Columns[2].FillWeight=180;grid.Columns[3].FillWeight=80;grid.Columns[4].FillWeight=45;grid.Columns[5].FillWeight=120;grid.Columns[6].FillWeight=70;
             Row(t,grid,SizeType.Percent,53);
             Row(t,Section("03  Isi QR / QR Payload"),SizeType.AutoSize);Row(t,detail,SizeType.AutoSize);
-            var views=new TabControl{Dock=DockStyle.Fill};var decodedTab=new TabPage("Teks / Decoded Text"),rawTab=new TabPage("Byte asli / Raw Bytes");decodedTab.Controls.Add(payload);rawTab.Controls.Add(raw);views.TabPages.Add(decodedTab);views.TabPages.Add(rawTab);Row(t,views,SizeType.Percent,47);
+            var views=new TabControl{Dock=DockStyle.Fill};var decodedTab=new TabPage("Teks / Decoded Text");var rawTab=new TabPage("Byte asli / Raw Bytes");decodedTab.Controls.Add(payload);rawTab.Controls.Add(raw);views.TabPages.Add(decodedTab);views.TabPages.Add(rawTab);Row(t,views,SizeType.Percent,47);
             Row(t,Actions(copy,save,to64,report,repair),SizeType.AutoSize);Row(t,status,SizeType.AutoSize);Row(t,progress,SizeType.Absolute,10);
             readerTab.Controls.Add(ScrollHost(t,610));
         }
@@ -85,6 +85,17 @@ namespace Aosf.QrReader.Desktop
             cp.Click+=(_,__)=>ClipboardSafe(()=>Clipboard.SetText(baseOutput.Text));sv.Click+=(_,__)=>{if(decoded!=null)SaveBytes(decoded,"decoded.bin");};
             EventHandler changed=(_,__)=>{decoded=null;baseOutput.Clear();baseStatus.Text="Siap / Ready";debounce.Stop();if(live.Checked)debounce.Start();};baseInput.TextChanged+=changed;charset.SelectedIndexChanged+=changed;lines.CheckedChanged+=changed;live.CheckedChanged+=changed;
             debounce.Tick+=(_,__)=>{debounce.Stop();DecodeBase();};
+        }
+        void OpenQrInBase64(ScannedQr q)
+        {
+            // If the QR itself contains Base64 text, decode that string, not Base64 of that string.
+            string text=null;
+            try{string candidate=new UTF8Encoding(false,true).GetString(q.Bytes);Base64Tool.Decode(candidate);text=candidate;}
+            catch(FormatException){}catch(DecoderFallbackException){}
+            bool wasBase64=text!=null;
+            baseInput.Text=text??Convert.ToBase64String(q.Bytes);
+            tabs.SelectedTab=baseTab;DecodeBase();
+            if(!wasBase64)baseStatus.Text+=" · Byte QR dikodekan ke Base64 / Raw QR bytes encoded for inspection";
         }
         void DecodeBase()
         {
@@ -128,7 +139,7 @@ namespace Aosf.QrReader.Desktop
             if(result==null)return;if(form&&MessageBox.Show("PDF statis: form interaktif, teks selektabel dan tanda tangan digital tidak dipertahankan. QR yang tidak terdeteksi tidak dapat diperbaiki.\nStatic PDF: interactive forms, selectable text and signatures are not preserved. Undetected QR codes cannot be repaired.\nLanjutkan / Continue?","Export",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
             using(var d=new SaveFileDialog{Filter="PDF|*.pdf",FileName=Path.GetFileNameWithoutExtension(result.FileName)+(form?"-repaired.pdf":"-qr.pdf"),OverwritePrompt=true}){
                 if(d.ShowDialog()!=DialogResult.OK)return;string path=d.FileName;var current=result;cts=new CancellationTokenSource();SetBusy(true);status.Text="Mengekspor / Exporting";
-                try{await Task.Run(()=>{if(form)DocumentExporter.ExportRepairedPdf(path,current,cts.Token,UpdateProgress);else DocumentExporter.ExportVerifiedQr(path,current);});status.Text="Ekspor selesai / Export completed";}
+                try{await Task.Run(()=>{if(form)DocumentExporter.ExportRepairedPdf(path,current,cts.Token,UpdateProgress);else DocumentExporter.ExportVerifiedQr(path,current,cts.Token);});status.Text="Ekspor selesai / Export completed";}
                 catch(OperationCanceledException){status.Text="Dibatalkan / Cancelled";}
                 catch(Exception ex){status.Text="Ekspor ditolak / Export refused: "+ex.Message;}
                 finally{cts.Dispose();cts=null;SetBusy(false);}

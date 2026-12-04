@@ -30,6 +30,7 @@ class Program
             }
             var result=QrFileReader.ReadFile(source);
             Check(result.Pages.Count==2&&result.Codes.Count==3&&result.Codes.All(q=>q.Bytes.SequenceEqual(bytes)),"Original PDF scan");
+            Check(result.Codes[0].Code.Bytes.SequenceEqual(bytes)&&result.Codes[0].Code.Points.Length==3,"Compatibility facade");
             Check(result.Pages[0].Codes.Count==2&&result.Pages[0].Codes.All(q=>q.Read.Recovered),"Recovery count");
             byte[] original=File.ReadAllBytes(source);
             DocumentExporter.ExportRepairedPdf(output,result,CancellationToken.None);

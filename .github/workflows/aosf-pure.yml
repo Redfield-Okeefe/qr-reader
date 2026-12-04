@@ -1,4 +1,4 @@
-name: AOSF pure detector
+name: AOSF pure desktop
 on:
   push:
     branches: [main]
@@ -7,20 +7,41 @@ on:
 permissions:
   contents: read
 jobs:
-  detector:
+  desktop:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Build and run geometry smoke tests
+      - name: Run geometry smoke tests
         run: dotnet run --project aosf-pure/tests/Detector.Smoke/Detector.Smoke.csproj -c Release
-      - name: Run integrated decoder and export smoke tests
+      - name: Run integrated matrix and image tests
         run: dotnet run --project aosf-pure/tests/Imaging.Smoke/Imaging.Smoke.csproj -c Release
-      - name: Upload development DLLs
+      - name: Run real Windows PDF round-trip tests
+        run: dotnet run --project aosf-pure/tests/Document.Smoke/Document.Smoke.csproj -c Release
+      - name: Build portable GUI
+        shell: pwsh
+        run: |
+          dotnet build aosf-pure/src/Aosf.QrReader.Desktop/Aosf.QrReader.Desktop.csproj -c Release -o dist/aosf
+          if ($LASTEXITCODE -ne 0) { throw "Desktop build failed" }
+          $exe = [IO.File]::ReadAllBytes((Resolve-Path dist/aosf/QrReader.exe))
+          $pe = [BitConverter]::ToInt32($exe,60)
+          if ([BitConverter]::ToUInt16($exe,$pe+24+68) -ne 2) { throw "Not GUI executable" }
+          $p = Start-Process -FilePath (Resolve-Path dist/aosf/QrReader.exe) -ArgumentList '--ui-smoke' -PassThru
+          if (!$p.WaitForExit(60000)) { $p.Kill(); throw "GUI smoke timeout" }
+          if ($p.ExitCode -ne 0) { if (Test-Path ui-smoke-error.txt) { Get-Content ui-smoke-error.txt }; throw "GUI smoke failed" }
+          Get-ChildItem dist/aosf -Recurse -File | Where-Object { $_.Extension -eq '.pdb' } | Remove-Item
+          $bad = Get-ChildItem dist/aosf -Recurse -File | Where-Object { $_.Name -match '(?i)zxing|opencv|pdfium|aspose' }
+          if ($bad) { throw "Forbidden external runtime library" }
+          Copy-Item aosf-pure/README.md dist/aosf/README.md
+          Compress-Archive -Path dist/aosf/* -DestinationPath dist/Aosf-QrReader-1.0.0-windows-x64.zip -CompressionLevel Optimal
+          if ((Get-Item dist/Aosf-QrReader-1.0.0-windows-x64.zip).Length -ge 100000000) { throw "Package exceeds 100 MB" }
+          Write-Host "PASS: GUI startup, no forbidden runtime DLLs, package $((Get-Item dist/Aosf-QrReader-1.0.0-windows-x64.zip).Length) bytes"
+      - name: Upload Windows GUI package
         uses: actions/upload-artifact@v4
         with:
-          name: aosf-pure-phase5-dlls
-          path: aosf-pure/tests/Imaging.Smoke/bin/Release/net48/*.dll
+          name: Aosf-QrReader-1.0.0-windows-x64
+          path: dist/Aosf-QrReader-1.0.0-windows-x64.zip
+          compression-level: 0
           if-no-files-found: error

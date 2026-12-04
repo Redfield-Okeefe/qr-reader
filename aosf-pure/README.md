@@ -1,19 +1,14 @@
-# Aosf pure QR development — Phase 4
+# AOSF QR Reader 1.0.0 — release candidate
 
-Independent from SmartformQR. This directory contains the Phase 2/3 QR matrix decoder, BCH, GF(256) Reed-Solomon, segment parser, original C# payload-format implementation, QR-only PDF exporter, and Phase 4 image detector with an integrated ImageReader. .NET Framework 4.8 / C# 7.3. No third-party runtime packages. Standard numerical QR parameter tables from qrcode reference tables; reference fixtures are synthetic. No original colleague binaries, customer documents or real payloads are committed.
+A Windows 10/11 x64 graphical app and C# 7.3 / .NET Framework 4.8 library. QR imaging, BCH, Reed–Solomon, QR matrix decoding and PDF writing are implemented in this repository. No ZXing, OpenCV, Aspose or PDFium packages. PDF rendering uses the Windows built-in Windows.Data.Pdf API and first-party Microsoft.Windows.SDK.Contracts 10.0.26100.1; .NET and System.Drawing are platform facilities. This is not a from-scratch PDF interpreter or drop-in replacement for every original public API member.
 
-Build on Windows with .NET Framework 4.8 Developer Pack:
-```powershell
-dotnet run --project aosf-pure/tests/Detector.Smoke/Detector.Smoke.csproj -c Release
-dotnet run --project aosf-pure/tests/Imaging.Smoke/Imaging.Smoke.csproj -c Release
-```
+## Use
+Extract the CI desktop ZIP, open QrReader.exe, select a PDF or image and scan automatically. Select any result to see decoded payload and original bytes. Base64 tab supports Base64URL and explicit charsets. Export QR PDF generates one verified symbol per page; Export Form creates a static raster copy, replaces recovered symbols in their detected quadrilateral when sufficient space exists, then opens the actual generated PDF and compares per-page QR counts, payload bytes and approximate positions. It refuses overwrite, changed sources, XFA markers and verification failures. Original remains unchanged.
 
-ImageReader accepts grayscale arrays or System.Drawing.Bitmap. ImageDetector performs global Otsu and adaptive threshold, finder cross-check, dimension estimates, affine sampling and limited bottom-right alignment correction. The actual decoder validates candidates with BCH and Reed-Solomon. Duplicate payloads at distinct locations are retained. Raw bytes remain available. QR-only static PDF export verifies reconstructed matrices before writing; it never overwrites existing output. It does not copy original PDF pages.
+## Build
+Windows with .NET Framework 4.8 Developer Pack and .NET SDK:
+dotnet build aosf-pure/src/Aosf.QrReader.Desktop/Aosf.QrReader.Desktop.csproj -c Release
+CI runs detector, integrated decoder and document smoke tests and GUI startup; package <100 MB.
 
-CI tests synthetic v1 and v22, a corrected codeword, identical payloads at distinct positions, rotation, blank, cancellation, Base64 and PDF structure. The downloadable development package includes a larger fixture set; this repo has selected synthetic fixtures only. Exact AOSF v19 metadata repair is opt-in. Full perspective, timing-run correction, all-alignment grid, original PDF read/repair/export and 30-symbol AOSF regression remain pending. Severe damaged images are not guaranteed. No claim of production readiness or original API replacement.
-
-## Phase 5 — recovery geometry
-
-Added timing-run dimension candidates, four-point projective fitting, multi-alignment residual interpolation (inverse-distance weighting, not the exact original bilinear implementation), and source pixel quadrilateral corners. Original v19 metadata 0x13005 is handled only with explicit opt-in and successful RS/payload decode. Method classification distinguishes Direct and Recovery. Synthetic projective and v19 tests are in CI. Limits: finder detection, extreme warps and dense pages remain bounded; corners approximate the symbol boundary, not a guarantee of safe document replacement. Original PDF integration and regression on actual documents remain future phases.
-
-Recovery fallback: when the bottom-right alignment cannot be localized, the multi-alignment fit starts from the affine estimate; the legacy bilocal strategy remains a fallback. A successful alternate dimension is marked Recovery.
+## Limitations
+Synthetic testing does not prove all 30 QR in colleague PDFs. Dynamic XFA may require flattening in Acrobat; simple marker checks do not detect every XFA variant. Static PDF removes searchable text, forms, annotations as interactive elements, and signatures. Only successfully detected and decoded QR are eligible; undetected QR may remain. Safe replacement refuses insufficient room. Detection limits: 500 pages, 128 MB source, 15 MP/page, 100 detections/image; severe distortions or unsupported QR modes may fail. Source documents and real payloads are not committed. Core API differs from the original library; the new app uses the new API. Production acceptance requires local byte-for-byte regression and visual form comparison. No claim of deployment approval.
